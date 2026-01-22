@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -11,6 +12,7 @@ namespace HLServerMonitor
         private List<ServerInfo> servers;
         private Action<string> logCallback;
         private int concurrentStarts = 0;
+        private bool isChecking = false;
 
         public ServerMonitor(List<ServerInfo> serverList, Action<string> logger)
         {
@@ -18,27 +20,51 @@ namespace HLServerMonitor
             logCallback = logger;
         }
 
-        public void CheckServers()
+        public async void CheckServers()
         {
-            foreach (var server in servers)
+            // Prevent overlapping checks
+            if (isChecking)
+                return;
+
+            isChecking = true;
+
+            try
             {
-                if (server.IsPaused)
-                    continue;
+                var tasks = new List<Task>();
 
-                CheckProcessStatus(server);
-                CheckNetworkStatus(server);
-
-                // Auto-restart if needed
-                if (ShouldRestartServer(server))
+                foreach (var server in servers)
                 {
-                    RestartServer(server);
+                    if (server.IsPaused)
+                        continue;
+
+                    // Run each server check asynchronously
+                    tasks.Add(CheckServerAsync(server));
                 }
+
+                await Task.WhenAll(tasks);
+            }
+            finally
+            {
+                isChecking = false;
+            }
+        }
+
+        private async Task CheckServerAsync(ServerInfo server)
+        {
+            await Task.Run(() => CheckProcessStatus(server));
+            await CheckNetworkStatusAsync(server);
+
+            // Auto-restart if needed
+            if (ShouldRestartServer(server))
+            {
+                RestartServer(server);
             }
         }
 
         private void CheckProcessStatus(ServerInfo server)
         {
             bool isRunning = false;
+            int currentPid = server.ProcessId;
 
             if (server.ProcessId > 0)
             {
@@ -50,11 +76,20 @@ namespace HLServerMonitor
                 catch
                 {
                     isRunning = false;
+                    // If we had a tracked process and it's gone, that's an immediate failure
+                    if (currentPid > 0)
+                    {
+                        logCallback($"Process lost: {server.ServerName} (PID {currentPid} exited)");
+                        server.ProcessId = 0;
+                        server.ProcessStatus = ProcessStatus.Lost;
+                        server.ProcessCheckFailures = MonitorSettings.Instance.ProcessCheckTimes; // Max it out
+                        return;
+                    }
                 }
             }
 
-            // Also check by executable name
-            if (!isRunning)
+            // Also check by executable name ONLY if we don't have a tracked PID
+            if (!isRunning && currentPid == 0)
             {
                 var processes = Process.GetProcesses();
                 foreach (var proc in processes)
@@ -63,9 +98,10 @@ namespace HLServerMonitor
                     {
                         if (proc.MainModule?.FileName?.Equals(server.ExecutableFile, StringComparison.OrdinalIgnoreCase) == true)
                         {
-                            // Verify it's listening on the correct port by checking command line
+                            // Found a matching process, adopt it
                             isRunning = true;
                             server.ProcessId = proc.Id;
+                            logCallback($"Found existing process: {server.ServerName} (PID: {proc.Id})");
                             break;
                         }
                     }
@@ -94,10 +130,15 @@ namespace HLServerMonitor
                         server.ProcessId = 0;
                     }
                 }
+                else
+                {
+                    // Show intermediate state
+                    server.ProcessStatus = ProcessStatus.Lost;
+                }
             }
         }
 
-        private void CheckNetworkStatus(ServerInfo server)
+        private async Task CheckNetworkStatusAsync(ServerInfo server)
         {
             if (server.ProcessStatus != ProcessStatus.Running)
             {
@@ -105,7 +146,7 @@ namespace HLServerMonitor
                 return;
             }
 
-            var result = HLDSQuery.QueryServer(server.IPAddress, server.Port);
+            var result = await HLDSQuery.QueryServerAsync(server.IPAddress, server.Port);
 
             if (result.Success)
             {

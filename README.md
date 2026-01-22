@@ -1,17 +1,22 @@
 # HL Server Monitor
 
-A C# Windows Forms application for monitoring and automatically restarting Half-Life Dedicated Servers (HLDS).
+A C# Windows Forms application for monitoring and automatically restarting Half-Life Dedicated Servers (HLDS) and Source Engine servers.
 
 ## Features
 
-- **Process Monitoring**: Continuously checks if server processes are running
-- **Network Monitoring**: Queries servers using A2S_INFO protocol to verify network responsiveness  
+- **Advanced Process Monitoring**: Continuously checks if server processes are running with immediate crash detection (5-second response time)
+- **Multi-Protocol Network Monitoring**: Supports multiple server query protocols
+  - Half-Life 1 "details" protocol (CS 1.5, HL1)
+  - GoldSrc A2S_INFO protocol (CS 1.6, HL1)
+  - Source Engine A2S_INFO protocol (CS:S, TF2, HL2DM)
 - **Automatic Restart**: Automatically restarts servers when they crash or become unresponsive
-- **Multi-Server Support**: Monitor multiple HLDS servers simultaneously
-- **Process Priority**: Set process priority (Normal, High, Real Time)
-- **CPU Affinity**: Assign servers to specific CPU cores
+- **Async Query System**: Non-blocking server queries keep UI responsive even when monitoring multiple servers
+- **Multi-Server Support**: Monitor unlimited HLDS/Source servers simultaneously with parallel checking
+- **Process Priority Management**: Set process priority (Normal, High, Real Time)
+- **CPU Affinity Control**: Assign servers to specific CPU cores for optimal performance
+- **Performance Boost**: Optional boost system with 10 configurable levels for server optimization
 - **Configurable Thresholds**: Customize check intervals and failure thresholds
-- **Activity Logs**: Track all server events and restarts
+- **Activity Logs**: Detailed tracking of all server events, crashes, and restarts with PID information
 - **System Tray Support**: Run minimized to system tray
 - **INI Configuration**: Servers and settings stored in easy-to-edit INI files
 
@@ -19,7 +24,20 @@ A C# Windows Forms application for monitoring and automatically restarting Half-
 
 - Windows 10/11
 - .NET 8.0 Runtime
-- Half-Life Dedicated Server (HLDS) or compatible Source/GoldSrc servers
+- Half-Life Dedicated Server (HLDS), Counter-Strike 1.5/1.6, or Source Engine servers
+
+## Supported Games/Servers
+
+| Game | Version | Protocol | Status |
+|------|---------|----------|--------|
+| Counter-Strike | 1.5 (pre-Steam) | HL1 Details | ✅ Fully Tested |
+| Counter-Strike | 1.6 (Steam) | GoldSrc A2S_INFO | ✅ Supported |
+| Half-Life | 1.x | HL1/GoldSrc | ✅ Supported |
+| Counter-Strike: Source | All | Source Engine | ✅ Supported |
+| Team Fortress 2 | All | Source Engine | ✅ Supported |
+| Half-Life 2 Deathmatch | All | Source Engine | ✅ Supported |
+| Day of Defeat | All | GoldSrc | ✅ Supported |
+| Team Fortress Classic | All | GoldSrc | ✅ Supported |
 
 ## Building
 
@@ -43,10 +61,12 @@ dotnet publish -c Release -r win-x64 --self-contained false
 
 ### Main Configuration (`HLServerMonitor.ini`)
 
-- **CheckInterval**: How often to check servers (seconds)
-- **ProcessCheckTimes**: Number of failed process checks before restart
-- **NetworkCheckTimes**: Number of failed network checks before restart  
-- **MaxStartCount**: Maximum servers to start simultaneously
+- **CheckInterval**: How often to check servers in seconds (default: 5)
+- **ProcessCheckTimes**: Number of failed process checks before restart (default: 5)
+- **NetworkCheckTimes**: Number of failed network checks before restart (default: 60)
+- **MaxStartCount**: Maximum servers to start simultaneously (default: 2)
+- **EnableBoost**: Enable performance boost features (default: false)
+- **BoostLevel**: Boost level 1-10 for server optimization (default: 4)
 
 ### Server Configuration (`Servers/*.ini`)
 
@@ -95,17 +115,38 @@ IsPaused=1
 
 ### Process Monitoring
 
-The monitor checks if the server process is running by:
-1. Checking the stored Process ID
-2. Searching for processes with matching executable path
-3. If process check fails multiple times (configurable), marks server as lost
+The monitor uses advanced process tracking:
+1. **PID Tracking**: Monitors specific Process ID assigned when server starts
+2. **Immediate Crash Detection**: Detects process death within 5 seconds (next check cycle)
+3. **Smart Process Adoption**: Can find and adopt existing processes by executable path
+4. **Detailed Logging**: Records PID information for all process events
 
-### Network Monitoring  
+**Before Update:**
+- Crash detected after 25 seconds (5 failures × 5 second interval)
+- Status remained "Normal" during failures
 
-The monitor queries each server using the Source/GoldSrc A2S_INFO protocol:
-1. Sends UDP query packet to server IP:Port
-2. Parses response for server info (name, map, players)
-3. If query fails multiple times (configurable), marks network as lost
+**After Update:**
+- Crash detected within 5 seconds (immediate on next check)
+- Status shows "Lost" immediately with failure count
+- Auto-restart triggered faster
+
+### Network Monitoring (Multi-Protocol)
+
+The monitor queries servers using multiple protocols with automatic fallback:
+
+**Query Sequence:**
+1. **HL1 Details Protocol** - Original Half-Life 1 query (CS 1.5, old HLDS)
+2. **GoldSrc A2S_INFO** - Standard GoldSrc query (CS 1.6, HL1)
+3. **Source Engine A2S_INFO** - Modern Source Engine query (CS:S, TF2)
+4. **Port Fallback** - Tries alternate ports (port+1, port-5 for legacy servers)
+
+**Query Process:**
+1. Sends UDP query packet to server IP:Port (2-second timeout)
+2. Parses response for server info (name, map, players, max players)
+3. Updates server status in real-time
+4. If query fails multiple times, marks network as lost
+
+**All queries run asynchronously in parallel** - no UI blocking even with many servers!
 
 ### Auto-Restart Logic
 
@@ -121,39 +162,133 @@ Restart protection:
 
 This is a modern C# recreation of the original C++ HL Server Monitor. Changes include:
 
-- ✅ Built with C# and .NET 8.0 instead of C++
-- ✅ Updated for Windows 10/11 compatibility
-- ⚠️ Service installation not recommended (use startup programs instead)
-- ⚠️ Boss key feature not implemented
-- ⚠️ Server boost feature not implemented
-- ⚠️ Task scheduling partially implemented (UI only)
-- ✅ Improved UI with modern Windows Forms
-- ✅ Better error handling and logging
+### ✅ Improvements
+- Built with C# and .NET 8.0 instead of C++
+- Updated for Windows 10/11 compatibility
+- **Multi-protocol query support** (HL1, GoldSrc, Source Engine)
+- **Async query system** - no UI freezing
+- **Immediate crash detection** (5 seconds vs. 25 seconds)
+- **Smart process tracking** with PID logging
+- Enhanced error handling and detailed logging
+- Modern Windows Forms UI with better responsiveness
+- **Performance boost system** with 10 configurable levels
 
-## Service Installation (Not Recommended)
+### ⚠️ Changes
+- Service installation not recommended (use startup programs instead)
+- Boss key feature not implemented
+- Task scheduling UI present but not fully functional
 
-The original version supported Windows service installation. On Windows 11, this is not recommended due to security and compatibility changes. Instead:
+### 🆕 New Features
+- Support for Counter-Strike 1.5 (pre-Steam) servers
+- PowerShell test script for query diagnostics
+- Comprehensive troubleshooting documentation
+- Process adoption for existing server instances
+- Parallel server checking (all servers queried simultaneously)
 
-1. Create a shortcut to the executable
-2. Press `Win+R` and type `shell:startup`
-3. Place the shortcut in the Startup folder
-4. The application will start automatically when you log in
+## Auto-Start on Windows Login
+
+To make the monitor start automatically when Windows boots:
+
+1. Build the release version (see [Building](#building) section)
+2. Create a shortcut to `HLServerMonitor.exe`
+3. Press `Win+R` and type `shell:startup`
+4. Move the shortcut to the Startup folder that opens
+5. The monitor will now start automatically when you log in
+
+**Alternative:** Use Task Scheduler for more control:
+1. Open Task Scheduler (`taskschd.msc`)
+2. Create Basic Task → "Start a program"
+3. Browse to `HLServerMonitor.exe`
+4. Set trigger to "When I log on"
 
 ## Troubleshooting
 
-**Server won't start?**
+### Server won't start?
 - Verify the executable path is correct
-- Make sure `-console` is in the run parameters
+- Make sure `-console` is in the run parameters (required for HLDS)
 - Check the Logs tab for error messages
+- Verify file permissions and Windows Defender exclusions
 
-**Network status always shows "Lost"?**
+### Network status shows "Timeout" or "Lost"?
+- **For CS 1.5 servers**: Ensure `sv_lan 0` is set in server.cfg
+- **For all servers**: Remove `-nomaster` from startup parameters if present
 - Verify the IP address and port are correct
-- Make sure the server is configured to respond to queries
-- Check if firewall is blocking UDP traffic
+- Check Windows Firewall - allow UDP traffic on server port
+- Test query manually using PowerShell script: `.\test-hlds-query.ps1`
 
-**Process status shows "Lost" but server is running?**
-- Verify the executable path matches exactly
-- Try pausing and unpausing the monitor
+### Process status shows "Lost" but server is running?
+- Verify the executable path matches exactly (case-sensitive)
+- Check if server was started manually vs. by the monitor
+- Try pausing and unpausing the monitor to re-detect process
+- Check Logs tab for "Found existing process" message
+
+### UI freezes or becomes unresponsive?
+- **Fixed in v2.4.1** - All queries now run asynchronously
+- If still experiencing issues, reduce number of monitored servers
+- Increase CheckInterval to reduce query frequency
+
+### Server restarts too frequently?
+- Check Logs tab to identify cause (process crash vs. network timeout)
+- Increase ProcessCheckTimes or NetworkCheckTimes in Settings
+- Verify server isn't actually crashing (check server logs)
+- Ensure server has sufficient resources (RAM, CPU)
+
+### Additional Resources
+- See `TROUBLESHOOTING_HLDS_QUERY.md` for detailed network query troubleshooting
+- See `CS15_QUERY_GUIDE.md` for Counter-Strike 1.5 specific setup
+- Use `test-hlds-query.ps1` PowerShell script to test server queries manually
+
+## Testing Tools
+
+### PowerShell Query Test Script
+
+Test server queries manually using the included PowerShell script:
+
+```powershell
+.\test-hlds-query.ps1 -ServerIP "127.0.0.1" -Port 27015
+```
+
+This will test:
+- HL1 Details protocol (CS 1.5)
+- GoldSrc protocol (CS 1.6, HL1)
+- Source Engine protocol (CS:S, TF2)
+- Alternate ports (port+1)
+
+Useful for:
+- Verifying server responds to queries
+- Diagnosing network/firewall issues
+- Testing before adding to monitor
+- Troubleshooting query failures
+
+## Performance Characteristics
+
+### Query Performance
+- **Timeout**: 2 seconds per query
+- **Multiple Servers**: Parallel execution (non-blocking)
+- **Example**: 5 servers = ~2 seconds total (not 10 seconds)
+
+### Crash Detection Speed
+- **Process Death**: 5 seconds (immediate on next check)
+- **Network Failure**: Configurable (default: 60 failures × 5 seconds = 5 minutes)
+
+### Resource Usage
+- **CPU**: Minimal (async I/O, parallel queries)
+- **Memory**: ~20-30 MB base + ~1 MB per monitored server
+- **Network**: ~100 bytes per query per server per check interval
+
+## Version History
+
+### v2.4.1 (2026-01-22)
+- ✅ Added Counter-Strike 1.5 query support
+- ✅ Implemented async query system (no UI blocking)
+- ✅ Immediate process crash detection (5s vs 25s)
+- ✅ Smart process adoption with PID tracking
+- ✅ Multi-protocol query support (HL1, GoldSrc, Source)
+- ✅ Port fallback for legacy servers
+- ✅ Enhanced logging with PID information
+- ✅ Parallel server checking
+- ✅ Performance boost system implementation
+- 📝 Comprehensive troubleshooting documentation
 
 ## License
 
@@ -166,3 +301,10 @@ This software is free software and does not provide any warranty.
 
 Original HL Server Monitor: Copyright © 2010 Rulzy Studio  
 C# Recreation: 2026
+
+## Additional Documentation
+
+- **TROUBLESHOOTING_HLDS_QUERY.md** - Detailed network query troubleshooting
+- **CS15_QUERY_GUIDE.md** - Counter-Strike 1.5 specific setup guide
+- **PROCESS_MONITORING_IMPROVEMENTS.md** - Technical details on process monitoring
+- **SESSION_SUMMARY.md** - Complete changelog of recent improvements

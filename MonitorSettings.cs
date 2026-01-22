@@ -19,7 +19,7 @@ namespace HLServerMonitor
         public string ConfigFile { get; private set; } = "HLServerMonitor.ini";
         public int CheckInterval { get; set; } = 5;
         public int ProcessCheckTimes { get; set; } = 5;
-        public int NetworkCheckTimes { get; set; } = 6;
+        public int NetworkCheckTimes { get; set; } = 60;
         public int MaxStartCount { get; set; } = 2;
         public bool UseBossKey { get; set; } = false;
         public int HotKey { get; set; } = 0;
